@@ -5,7 +5,7 @@ Otero-V2X is an application designed to automate the dataset generation process 
 ## Requirements
 - Linux x86_64 (tested on Fedora Workstation 45).
 - uv (it fetches Python 3.12 automatically; no system install needed).
-- CARLA 0.9.16 (UE4) server.
+- CARLA 0.9.16 (UE4) server, downloaded separately; it must match the client version.
 
 ## Installation
 ```bash
@@ -15,7 +15,10 @@ uv sync
 ```
 
 ## Usage
-- *Work in progress*
+Run from the repository root:
+```bash
+uv run python -m capture
+```
 
 ## License
 - MIT, see LICENSE.
