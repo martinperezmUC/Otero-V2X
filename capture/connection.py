@@ -20,3 +20,38 @@ def connect(host: str, port: int, timeout: float) -> carla.Client:
     client.set_timeout(timeout)
 
     return client
+
+
+def enable_sync_mode(world: carla.World, tick_hz: int) -> carla.WorldSettings:
+    """Enable synchronous mode in CARLA server with a fixed time step.
+
+    Args:
+        world: CARLA world representation.
+        tick_hz: Simulation steps per simulated second.
+
+    Returns:
+        Original settings before enabling synchronous mode.
+    """
+
+    original_settings = world.get_settings()
+    new_settings = world.get_settings()
+
+    new_settings.synchronous_mode = True
+    new_settings.fixed_delta_seconds = 1 / tick_hz
+
+    world.apply_settings(new_settings)
+
+    return original_settings
+
+
+def restore_settings(
+    world: carla.World, original_settings: carla.WorldSettings
+) -> None:
+    """Restore settings to a previous state.
+
+    Args:
+        world: CARLA world representation.
+        original_settings: Original or previous settings to be restored.
+    """
+
+    world.apply_settings(original_settings)

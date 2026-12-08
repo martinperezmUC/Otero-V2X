@@ -2,12 +2,13 @@
 
 import sys
 
-from capture.connection import connect
+from capture.connection import connect, enable_sync_mode, restore_settings
 
 HOST = "127.0.0.1"
 PORT = 2000
 TIMEOUT_S = 10.0
 TICK_HZ = 20
+NUM_TICKS = 200
 
 
 def main() -> None:
@@ -26,6 +27,20 @@ def main() -> None:
 
     if server_version != client_version:
         print("Warning: Client and server versions do not match.")
+
+    original_settings = enable_sync_mode(world, TICK_HZ)
+
+    try:
+        for tick in range(NUM_TICKS):
+            frame = world.tick()
+            if tick % TICK_HZ == 0:
+                print(f"Progress --> Tick: {tick} - Frame: {frame}")
+        print("Simulation finished.")
+    except KeyboardInterrupt:
+        print("Simulation interrupted by the user.")
+    finally:
+        restore_settings(world, original_settings)
+        print("Settings restored.")
 
 
 if __name__ == "__main__":
