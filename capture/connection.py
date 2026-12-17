@@ -1,4 +1,4 @@
-"""Connection related methods."""
+"""Connection related functions."""
 
 import carla
 
@@ -47,7 +47,7 @@ def enable_sync_mode(world: carla.World, tick_hz: int) -> carla.WorldSettings:
 def restore_settings(
     world: carla.World, original_settings: carla.WorldSettings
 ) -> None:
-    """Restore settings to a previous state.
+    """Restore CARLA world settings to a previous state.
 
     Args:
         world: CARLA world representation.
