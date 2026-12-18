@@ -1,0 +1,50 @@
+"""Vehicle related functions."""
+
+import carla
+
+ROLE_NAME_ATTR_KEY = "role_name"
+ROLE_NAME_ATTR_VAL = "hero"
+
+
+def setup_traffic_manager(client: carla.Client, port: int, seed: int) -> carla.TrafficManager:
+    """
+    Create a synchronous CARLA Traffic Manager with a seed.
+
+    Args:
+        client: An existing CARLA client.
+        port: Traffic Manager port.
+        seed: Seed for reproducibility.
+
+    Returns:
+        Newly created Traffic Manager.
+    """
+
+    # Create a synchronous TM
+    tm = client.get_trafficmanager(port)
+    tm.set_synchronous_mode(True)
+    tm.set_random_device_seed(seed)
+
+    return seed
+
+
+def spawn_vehicle(world: carla.World, blueprint_id: str, spawn_point: carla.Transform) -> carla.Vehicle | None:
+    """
+    _summary_
+
+    Args:
+        world: _description_
+        blueprint_id: _description_
+        spawn_point: _description_
+
+    Returns:
+        _description_
+    """
+
+    # Get actor blueprint
+    ego_veh_bp = world.get_blueprint_library().find(blueprint_id)
+    ego_veh_bp.set_attribute(ROLE_NAME_ATTR_KEY, ROLE_NAME_ATTR_VAL)
+
+    # Spawn actor
+    ego_veh = world.try_spawn_actor(ego_veh_bp, spawn_point)
+        
+    return ego_veh
