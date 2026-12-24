@@ -62,7 +62,7 @@ def get_world_vehicles_ids(world: carla.World) -> list[int]:
         world: CARLA world to query.
 
     Returns:
-        List with the ID's of active vehicles.
+        List with the IDs of active vehicles.
     """
 
     vehicles = world.get_actors().filter("vehicle.*")

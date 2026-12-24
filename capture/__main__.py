@@ -71,14 +71,14 @@ def main() -> None:
         restore_settings(world, original_settings)
         print("Settings restored.")
 
-    # Wait for a tick to arrive, so the vehicle is removed correctly
+    # Wait for the update of the client
     world.wait_for_tick()
 
     active_vehicles = get_world_vehicles_ids(world)
     print(f"Active vehicles: {len(active_vehicles)}")
     print("List of active vehicles: ")
     for v in active_vehicles:
-        print(f"- {v.id}")
+        print(f"- {v}")
 
 
 if __name__ == "__main__":
