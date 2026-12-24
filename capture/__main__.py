@@ -1,12 +1,14 @@
 """Main capture code of Otero-V2X."""
 
+import datetime
+import pathlib
 import queue
 import sys
 
 import carla
 
 from capture.connection import connect, enable_sync_mode, restore_settings
-from capture.sensors import spawn_rgb_camera
+from capture.sensors import spawn_rgb_camera, wait_for_image
 from capture.vehicle import get_world_vehicles_ids, setup_traffic_manager, spawn_vehicle
 
 HOST = "127.0.0.1"
@@ -29,6 +31,8 @@ RGB_FOV = 90
 RGB_X = 1.5
 RGB_Y = 0.0
 RGB_Z = 2.4
+
+DATASET_NAME_FORMAT = "%Y-%m-%d_%H-%M-%S"
 
 
 def main() -> None:
@@ -77,9 +81,14 @@ def main() -> None:
         rgb_queue = queue.Queue()
         camera.listen(rgb_queue.put)
 
+        # Create destination folder
+        dataset_name = datetime.datetime.now().strftime(DATASET_NAME_FORMAT)
+        rgb_dir = pathlib.Path("outputs") / "datasets" / dataset_name / "rgb"
+        rgb_dir.mkdir(parents=True)
+
         for tick in range(NUM_TICKS):
             frame = world.tick()
-            rgb_image = rgb_queue.get(timeout=SENSOR_TIMEOUT_S)
+            rgb_image = wait_for_image(rgb_queue, frame, SENSOR_TIMEOUT_S)
 
             if tick % TICK_HZ == 0:
                 veh_transform = vehicle.get_transform()
@@ -88,6 +97,10 @@ def main() -> None:
                 print(
                     f"Progress --> Tick: {tick} - Frame: {frame} / X: {x} / Y: {y} / Image frame: {rgb_image.frame}"
                 )
+
+            # Save image to disk
+            image_name = f"{tick:08d}.png"
+            rgb_image.save_to_disk(str(rgb_dir / image_name))
 
         print("Simulation finished.")
     except KeyboardInterrupt:

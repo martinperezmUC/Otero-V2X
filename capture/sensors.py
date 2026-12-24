@@ -1,5 +1,7 @@
 """Sensors related functions."""
 
+import queue
+
 import carla
 
 CAMERA_BP = "sensor.camera.rgb"
@@ -13,16 +15,15 @@ def spawn_rgb_camera(
     fov: float,
     transform: carla.Transform,
 ) -> carla.Sensor:
-    """
-    Spwan an RGB camera attached to a vehicle.
+    """Spawn an RGB camera attached to a vehicle.
 
     Args:
         world: CARLA world representation.
-        vehicle: Vehicle within a CARLA simulation.
-        width: Image width.
-        height: Image height.
-        fov: Camera FOV.
-        transform: Relative position to vehicle.
+        vehicle: Vehicle the camera is attached to.
+        width: Image width in pixels.
+        height: Image height in pixels.
+        fov: Horizontal field of view in degrees.
+        transform: Camera pose relative to the vehicle.
 
     Returns:
         Newly spawned camera.
@@ -36,3 +37,25 @@ def spawn_rgb_camera(
     camera = world.spawn_actor(camera_bp, transform, attach_to=vehicle)
 
     return camera
+
+
+def wait_for_image(image_queue: queue.Queue, frame: int, timeout: float) -> carla.Image:
+    """Wait for the image of a given frame, discarding any other.
+
+    Args:
+        image_queue: Queue filled by the camera callback.
+        frame: Simulation frame the image must belong to.
+        timeout: Seconds to wait for each image.
+
+    Returns:
+        Image captured at the given frame.
+
+    Raises:
+        queue.Empty: If no image arrives before the timeout.
+    """
+    image = image_queue.get(timeout=timeout)
+
+    while image.frame != frame:
+        image = image_queue.get(timeout=timeout)
+
+    return image
