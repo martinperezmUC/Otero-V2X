@@ -6,7 +6,9 @@ ROLE_NAME_ATTR_KEY = "role_name"
 ROLE_NAME_ATTR_VAL = "hero"
 
 
-def setup_traffic_manager(client: carla.Client, port: int, seed: int) -> carla.TrafficManager:
+def setup_traffic_manager(
+    client: carla.Client, port: int, seed: int
+) -> carla.TrafficManager:
     """
     Create a synchronous CARLA Traffic Manager with a seed.
 
@@ -24,20 +26,22 @@ def setup_traffic_manager(client: carla.Client, port: int, seed: int) -> carla.T
     tm.set_synchronous_mode(True)
     tm.set_random_device_seed(seed)
 
-    return seed
+    return tm
 
 
-def spawn_vehicle(world: carla.World, blueprint_id: str, spawn_point: carla.Transform) -> carla.Vehicle | None:
+def spawn_vehicle(
+    world: carla.World, blueprint_id: str, spawn_point: carla.Transform
+) -> carla.Vehicle | None:
     """
-    _summary_
+    Spawn a vehicle on a position from the current world.
 
     Args:
-        world: _description_
-        blueprint_id: _description_
-        spawn_point: _description_
+        world: World in which the new vehicle will spawn.
+        blueprint_id: ID of the model used by the new vehicle.
+        spawn_point: Position in which to spawn inside the world.
 
     Returns:
-        _description_
+        Newly spawned vehicle. None if the spawn point was occupied.
     """
 
     # Get actor blueprint
@@ -46,5 +50,5 @@ def spawn_vehicle(world: carla.World, blueprint_id: str, spawn_point: carla.Tran
 
     # Spawn actor
     ego_veh = world.try_spawn_actor(ego_veh_bp, spawn_point)
-        
+
     return ego_veh

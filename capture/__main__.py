@@ -9,11 +9,11 @@ HOST = "127.0.0.1"
 PORT = 2000
 TIMEOUT_S = 10.0
 TICK_HZ = 20
-NUM_TICKS = 200
-VEHICLE_ID = "vehicle.audi.a2" 
+NUM_TICKS = 600
+VEHICLE_ID = "vehicle.audi.a2"
 SPAWN_INDEX = 10
 TM_PORT = 8000
-SEED= 7
+SEED = 7
 
 
 def main() -> None:
@@ -36,17 +36,19 @@ def main() -> None:
     original_settings = enable_sync_mode(world, TICK_HZ)
 
     tm = None
-    spawn_point = None
     vehicle = None
 
     try:
+        world.reset_all_traffic_lights()
         tm = setup_traffic_manager(client, TM_PORT, SEED)
-        
+
         # Get Transform spawn point
         spawn_point = carla_map.get_spawn_points()[SPAWN_INDEX]
 
         # Get vehicle and set autopilot mode
         vehicle = spawn_vehicle(world, VEHICLE_ID, spawn_point)
+        if vehicle is None:
+            sys.exit(f"Cannot spawn a vehicle. Point {SPAWN_INDEX} may be occupied.")
         vehicle.set_autopilot(True, tm.get_port())
 
         print(f"Vehicle ID: {VEHICLE_ID}\nType_ID: {vehicle.type_id}\n")
@@ -64,13 +66,8 @@ def main() -> None:
     finally:
         if vehicle is not None:
             vehicle.destroy()
-        else:
-            sys.exit("Unable to spawn vehicle. Is ID correct? Is the spawn point free?")
         if tm is not None:
             tm.set_synchronous_mode(False)
-        else:
-            sys.exit(f"Unable to set the Traffic Manager on port: {TM_PORT}.")
-
         restore_settings(world, original_settings)
         print("Settings restored.")
 
