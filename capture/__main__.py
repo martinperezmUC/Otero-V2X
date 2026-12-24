@@ -3,7 +3,7 @@
 import sys
 
 from capture.connection import connect, enable_sync_mode, restore_settings
-from capture.vehicle import setup_traffic_manager, spawn_vehicle
+from capture.vehicle import get_world_vehicles_ids, setup_traffic_manager, spawn_vehicle
 
 HOST = "127.0.0.1"
 PORT = 2000
@@ -51,7 +51,7 @@ def main() -> None:
             sys.exit(f"Cannot spawn a vehicle. Point {SPAWN_INDEX} may be occupied.")
         vehicle.set_autopilot(True, tm.get_port())
 
-        print(f"Vehicle ID: {VEHICLE_ID}\nType_ID: {vehicle.type_id}\n")
+        print(f"Vehicle ID: {vehicle.id}\nType_ID: {vehicle.type_id}\n")
 
         for tick in range(NUM_TICKS):
             frame = world.tick()
@@ -70,6 +70,15 @@ def main() -> None:
             tm.set_synchronous_mode(False)
         restore_settings(world, original_settings)
         print("Settings restored.")
+
+    # Wait for a tick to arrive, so the vehicle is removed correctly
+    world.wait_for_tick()
+
+    active_vehicles = get_world_vehicles_ids(world)
+    print(f"Active vehicles: {len(active_vehicles)}")
+    print("List of active vehicles: ")
+    for v in active_vehicles:
+        print(f"- {v.id}")
 
 
 if __name__ == "__main__":
