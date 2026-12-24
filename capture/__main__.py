@@ -1,19 +1,34 @@
 """Main capture code of Otero-V2X."""
 
+import queue
 import sys
 
+import carla
+
 from capture.connection import connect, enable_sync_mode, restore_settings
+from capture.sensors import spawn_rgb_camera
 from capture.vehicle import get_world_vehicles_ids, setup_traffic_manager, spawn_vehicle
 
 HOST = "127.0.0.1"
 PORT = 2000
+
 TIMEOUT_S = 10.0
+SENSOR_TIMEOUT_S = 5.0
+
 TICK_HZ = 20
 NUM_TICKS = 600
+
 VEHICLE_ID = "vehicle.audi.a2"
 SPAWN_INDEX = 10
 TM_PORT = 8000
 SEED = 7
+
+RGB_WIDTH = 800
+RGB_HEIGHT = 600
+RGB_FOV = 90
+RGB_X = 1.5
+RGB_Y = 0.0
+RGB_Z = 2.4
 
 
 def main() -> None:
@@ -37,6 +52,7 @@ def main() -> None:
 
     tm = None
     vehicle = None
+    camera = None
 
     try:
         world.reset_all_traffic_lights()
@@ -53,17 +69,35 @@ def main() -> None:
 
         print(f"Vehicle ID: {vehicle.id}\nType_ID: {vehicle.type_id}\n")
 
+        # Get a camera attached to the vehicle
+        rgb_trans = carla.Transform(carla.Location(RGB_X, RGB_Y, RGB_Z))
+        camera = spawn_rgb_camera(
+            world, vehicle, RGB_WIDTH, RGB_HEIGHT, RGB_FOV, rgb_trans
+        )
+        rgb_queue = queue.Queue()
+        camera.listen(rgb_queue.put)
+
         for tick in range(NUM_TICKS):
             frame = world.tick()
+            rgb_image = rgb_queue.get(timeout=SENSOR_TIMEOUT_S)
+
             if tick % TICK_HZ == 0:
                 veh_transform = vehicle.get_transform()
                 x = veh_transform.location.x
                 y = veh_transform.location.y
-                print(f"Progress --> Tick: {tick} - Frame: {frame} / X: {x} / Y: {y}")
+                print(
+                    f"Progress --> Tick: {tick} - Frame: {frame} / X: {x} / Y: {y} / Image frame: {rgb_image.frame}"
+                )
+
         print("Simulation finished.")
     except KeyboardInterrupt:
         print("Simulation interrupted by the user.")
+    except queue.Empty:
+        sys.exit("Timeout reached while expecting new RGB frames.")
     finally:
+        if camera is not None:
+            camera.stop()
+            camera.destroy()
         if vehicle is not None:
             vehicle.destroy()
         if tm is not None:
