@@ -15,10 +15,11 @@ uv sync
 ```
 
 ## Usage
-Run from the repository root:
+Start the CARLA server first, then run from the repository root:
 ```bash
 uv run python -m capture
 ```
+Images are saved to `outputs/datasets/<date-time>/rgb/`.
 
 ## License
 - MIT, see LICENSE.

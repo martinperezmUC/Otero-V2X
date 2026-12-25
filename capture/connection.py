@@ -55,3 +55,17 @@ def restore_settings(
     """
 
     world.apply_settings(original_settings)
+
+
+def get_actor_ids(world: carla.World, pattern: str) -> list[int]:
+    """Get the IDs of the active actors that match a pattern.
+
+    Args:
+        world: CARLA world to query.
+        pattern: Blueprint ID pattern, such as "vehicle.*".
+
+    Returns:
+        IDs of the matching actors.
+    """
+    actors = world.get_actors().filter(pattern)
+    return [actor.id for actor in actors]

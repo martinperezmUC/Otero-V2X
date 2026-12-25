@@ -7,9 +7,14 @@ import sys
 
 import carla
 
-from capture.connection import connect, enable_sync_mode, restore_settings
+from capture.connection import (
+    connect,
+    enable_sync_mode,
+    get_actor_ids,
+    restore_settings,
+)
 from capture.sensors import spawn_rgb_camera, wait_for_image
-from capture.vehicle import get_world_vehicles_ids, setup_traffic_manager, spawn_vehicle
+from capture.vehicle import setup_traffic_manager, spawn_vehicle
 
 HOST = "127.0.0.1"
 PORT = 2000
@@ -21,6 +26,8 @@ TICK_HZ = 20
 NUM_TICKS = 600
 
 VEHICLE_ID = "vehicle.audi.a2"
+VEHICLE_ID_PATTERN = "vehicle.*"
+SENSORS_ID_PATTERN = "sensor.*"
 SPAWN_INDEX = 10
 TM_PORT = 8000
 SEED = 7
@@ -121,11 +128,12 @@ def main() -> None:
     # Wait for the update of the client
     world.wait_for_tick()
 
-    active_vehicles = get_world_vehicles_ids(world)
-    print(f"Active vehicles: {len(active_vehicles)}")
-    print("List of active vehicles: ")
-    for v in active_vehicles:
-        print(f"- {v}")
+    # Check active vehicles and sensors
+    active_vehicles = get_actor_ids(world, VEHICLE_ID_PATTERN)
+    print(f"Active vehicle IDs: {active_vehicles}")
+
+    active_sensors = get_actor_ids(world, SENSORS_ID_PATTERN)
+    print(f"Active sensor IDs: {active_sensors}")
 
 
 if __name__ == "__main__":

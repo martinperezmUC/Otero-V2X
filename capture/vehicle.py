@@ -52,18 +52,3 @@ def spawn_vehicle(
     ego_veh = world.try_spawn_actor(ego_veh_bp, spawn_point)
 
     return ego_veh
-
-
-def get_world_vehicles_ids(world: carla.World) -> list[int]:
-    """
-    Get all the IDs from active vehicles in the world.
-
-    Args:
-        world: CARLA world to query.
-
-    Returns:
-        List with the IDs of active vehicles.
-    """
-
-    vehicles = world.get_actors().filter("vehicle.*")
-    return [vehicle.id for vehicle in vehicles]
