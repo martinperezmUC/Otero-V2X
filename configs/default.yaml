@@ -1,0 +1,25 @@
+seed: 7
+
+server:
+  host: 127.0.0.1
+  port: 2000
+  tm_port: 8000
+  timeout_s: 10.0
+  sensor_timeout_s: 5.0
+
+simulation:
+  tick_hz: 20
+  num_ticks: 600
+
+vehicle:
+  blueprint: vehicle.audi.a2
+  spawn_index: 10
+
+camera:
+  width: 800
+  height: 600
+  fov: 90
+  x: 1.5
+  y: 0.0
+  z: 2.4
+  
