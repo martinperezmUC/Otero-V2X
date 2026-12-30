@@ -42,19 +42,19 @@ class ServerConfig:
         """
         if self.port < MIN_PORT or self.port > MAX_PORT:
             raise ConfigError(
-                f"Port of the server out of range [{MIN_PORT}-{MAX_PORT}]: {self.port}."
+                f"server.port must be between {MIN_PORT} and {MAX_PORT}, got {self.port}"
             )
         if self.tm_port < MIN_PORT or self.tm_port > MAX_PORT:
             raise ConfigError(
-                f"Port of the Traffic Manager out of the range [{MIN_PORT}-{MAX_PORT}]: {self.tm_port}."
+                f"server.tm_port must be between {MIN_PORT} and {MAX_PORT}, got {self.tm_port}"
             )
         if self.timeout_s <= 0.0:
             raise ConfigError(
-                f"Server timeout must be greater than 0 seconds: {self.timeout_s} seconds."
+                f"server.timeout_s must be greater than 0, got {self.timeout_s}"
             )
         if self.sensor_timeout_s <= 0.0:
             raise ConfigError(
-                f"Sensor timeout must be greater than 0 seconds: {self.sensor_timeout_s} seconds."
+                f"server.sensor_timeout_s must be greater than 0, got {self.sensor_timeout_s}"
             )
 
 
@@ -78,11 +78,11 @@ class SimulationConfig:
         """
         if self.tick_hz < MIN_TICK_HZ:
             raise ConfigError(
-                f"simulation.tick_hz must be at least {MIN_TICK_HZ} Hz: {self.tick_hz} Hz."
+                f"simulation.tick_hz must be at least {MIN_TICK_HZ}, got {self.tick_hz}"
             )
         if self.num_ticks <= 0:
             raise ConfigError(
-                f"Number of steps must be greater than 0: {self.num_ticks} ticks."
+                f"simulation.num_ticks must be greater than 0, got {self.num_ticks}"
             )
 
 
@@ -106,7 +106,7 @@ class VehicleConfig:
         """
         if self.spawn_index < 0:
             raise ConfigError(
-                f"Spawn point index must be equal or greater than 0: {self.spawn_index}."
+                f"vehicle.spawn_index must be 0 or greater, got {self.spawn_index}"
             )
 
 
@@ -137,16 +137,14 @@ class CameraConfig:
             ConfigError: If a value is out of range.
         """
         if self.width <= 0:
-            raise ConfigError(
-                f"Image width must be greater than 0 pixels: {self.width} pixels."
-            )
+            raise ConfigError(f"camera.width must be greater than 0, got {self.width}")
         if self.height <= 0:
             raise ConfigError(
-                f"Image height must be greater than 0 pixels: {self.height} pixels."
+                f"camera.height must be greater than 0, got {self.height}"
             )
         if self.fov <= MIN_FOV or self.fov >= MAX_FOV:
             raise ConfigError(
-                f"Image FOV out of range ({MIN_FOV}-{MAX_FOV}) degrees: {self.fov} degrees."
+                f"camera.fov must be between {MIN_FOV} and {MAX_FOV} (exclusive), got {self.fov}"
             )
 
 
@@ -174,11 +172,8 @@ class Config:
         Raises:
             ConfigError: If a value is out of range.
         """
-
         if self.seed < 0:
-            raise ConfigError(
-                f"Simulation seed must be equal or greater than 0: {self.seed}."
-            )
+            raise ConfigError(f"seed must be 0 or greater, got {self.seed}")
 
 
 def load_config(path: pathlib.Path) -> Config:
@@ -189,22 +184,20 @@ def load_config(path: pathlib.Path) -> Config:
 
     Returns:
         Capture configuration.
+
     Raises:
         ConfigError: If the file cannot be read or its content is not valid.
     """
-
     reader = YAML(typ="safe")
     try:
         data = reader.load(path)
     except OSError as e:
-        raise ConfigError(
-            f"Configuration file does not exist or it is unreadable: {e}"
-        ) from e
+        raise ConfigError(f"Cannot read configuration file: {e}") from e
     except YAMLError as e:
-        raise ConfigError(f"Sintaxis error in {path}: {e}") from e
+        raise ConfigError(f"Syntax error in {path}: {e}") from e
 
     if not isinstance(data, dict):
-        raise ConfigError("Error retrieving a dictionary from configuration file.")
+        raise ConfigError(f"{path} is empty or is not a list of sections")
 
     try:
         data["server"] = ServerConfig(**data["server"])
@@ -215,6 +208,4 @@ def load_config(path: pathlib.Path) -> Config:
     except KeyError as e:
         raise ConfigError(f"Missing section in {path}: {e}") from e
     except TypeError as e:
-        raise ConfigError(
-            f"Redundant, not enough or bad written keys in {path}: {e}"
-        ) from e
+        raise ConfigError(f"Missing, unknown or invalid key in {path}: {e}") from e
