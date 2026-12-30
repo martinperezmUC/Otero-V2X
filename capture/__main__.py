@@ -4,6 +4,7 @@ import argparse
 import datetime
 import pathlib
 import queue
+import shutil
 import sys
 
 import carla
@@ -97,8 +98,10 @@ def main() -> None:
 
         # Create destination folder
         dataset_name = datetime.datetime.now().strftime(DATASET_NAME_FORMAT)
-        rgb_dir = pathlib.Path("outputs") / "datasets" / dataset_name / "rgb"
+        dataset_dir = pathlib.Path("outputs") / "datasets" / dataset_name
+        rgb_dir = dataset_dir / "rgb"
         rgb_dir.mkdir(parents=True)
+        shutil.copy(args.config_path, dataset_dir / "config.yaml")
 
         for tick in range(config.simulation.num_ticks):
             frame = world.tick()
