@@ -1,5 +1,6 @@
 """Main capture code of Otero-V2X."""
 
+import argparse
 import datetime
 import pathlib
 import queue
@@ -7,6 +8,7 @@ import sys
 
 import carla
 
+from capture.config import ConfigError, load_config
 from capture.connection import (
     connect,
     enable_sync_mode,
@@ -16,10 +18,6 @@ from capture.connection import (
 from capture.sensors import spawn_rgb_camera, wait_for_image
 from capture.vehicle import setup_traffic_manager, spawn_vehicle
 
-HOST = "127.0.0.1"
-PORT = 2000
-
-TIMEOUT_S = 10.0
 SENSOR_TIMEOUT_S = 5.0
 
 TICK_HZ = 20
@@ -43,14 +41,24 @@ DATASET_NAME_FORMAT = "%Y-%m-%d_%H-%M-%S"
 
 
 def main() -> None:
-    client = connect(HOST, PORT, TIMEOUT_S)
+    """Run a capture with the configuration file given on the command line."""
+
+    args = parse_args()
+    try:
+        config = load_config(args.config_path)
+    except ConfigError as e:
+        sys.exit(f"Error: {e}")
+
+    client = connect(config.server.host, config.server.port, config.server.timeout_s)
     try:
         world = client.get_world()
         server_version = client.get_server_version()
         client_version = client.get_client_version()
         carla_map = world.get_map()
     except RuntimeError as e:
-        sys.exit(f"Cannot reach CARLA server at {HOST}:{PORT}. Is it running? {e}")
+        sys.exit(
+            f"Cannot reach CARLA server at {config.server.host}:{config.server.port}. Is it running? {e}"
+        )
 
     print(f"CARLA client: {client_version}")
     print(f"CARLA server: {server_version}")
@@ -134,6 +142,21 @@ def main() -> None:
 
     active_sensors = get_actor_ids(world, SENSORS_ID_PATTERN)
     print(f"Active sensor IDs: {active_sensors}")
+
+
+def parse_args() -> argparse.Namespace:
+    """Read the command-line arguments.
+
+    Returns:
+        Parsed arguments, with the configuration file path in `config_path`.
+    """
+    parser = argparse.ArgumentParser(
+        prog="python -m capture", description="Capture a dataset with CARLA."
+    )
+    parser.add_argument(
+        "config_path", type=pathlib.Path, help="Path of the YAML configuration file."
+    )
+    return parser.parse_args()
 
 
 if __name__ == "__main__":

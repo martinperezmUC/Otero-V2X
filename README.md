@@ -17,7 +17,7 @@ uv sync
 ## Usage
 Start the CARLA server first, then run from the repository root:
 ```bash
-uv run python -m capture
+uv run python -m capture configs/default.yaml
 ```
 Images are saved to `outputs/datasets/<date-time>/rgb/`.
 
