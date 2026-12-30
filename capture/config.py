@@ -1,8 +1,19 @@
 """Capture configuration: structure and loading."""
 
-import pathlib
 import dataclasses
-from ruamel.yaml import YAML
+import pathlib
+
+from ruamel.yaml import YAML, YAMLError
+
+MIN_PORT = 1024
+MAX_PORT = 65535
+MIN_TICK_HZ = 10
+MIN_FOV = 0.0
+MAX_FOV = 180.0
+
+
+class ConfigError(Exception):
+    """Error in the capture configuration."""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -23,6 +34,29 @@ class ServerConfig:
     timeout_s: float
     sensor_timeout_s: float
 
+    def __post_init__(self) -> None:
+        """Check the field values.
+
+        Raises:
+            ConfigError: If a value is out of range.
+        """
+        if self.port < MIN_PORT or self.port > MAX_PORT:
+            raise ConfigError(
+                f"Port of the server out of range [{MIN_PORT}-{MAX_PORT}]: {self.port}."
+            )
+        if self.tm_port < MIN_PORT or self.tm_port > MAX_PORT:
+            raise ConfigError(
+                f"Port of the Traffic Manager out of the range [{MIN_PORT}-{MAX_PORT}]: {self.tm_port}."
+            )
+        if self.timeout_s <= 0.0:
+            raise ConfigError(
+                f"Server timeout must be greater than 0 seconds: {self.timeout_s} seconds."
+            )
+        if self.sensor_timeout_s <= 0.0:
+            raise ConfigError(
+                f"Sensor timeout must be greater than 0 seconds: {self.sensor_timeout_s} seconds."
+            )
+
 
 @dataclasses.dataclass(frozen=True)
 class SimulationConfig:
@@ -36,6 +70,21 @@ class SimulationConfig:
     tick_hz: int
     num_ticks: int
 
+    def __post_init__(self) -> None:
+        """Check the field values.
+
+        Raises:
+            ConfigError: If a value is out of range.
+        """
+        if self.tick_hz < MIN_TICK_HZ:
+            raise ConfigError(
+                f"simulation.tick_hz must be at least {MIN_TICK_HZ} Hz: {self.tick_hz} Hz."
+            )
+        if self.num_ticks <= 0:
+            raise ConfigError(
+                f"Number of steps must be greater than 0: {self.num_ticks} ticks."
+            )
+
 
 @dataclasses.dataclass(frozen=True)
 class VehicleConfig:
@@ -48,6 +97,17 @@ class VehicleConfig:
 
     blueprint: str
     spawn_index: int
+
+    def __post_init__(self) -> None:
+        """Check the field values.
+
+        Raises:
+            ConfigError: If a value is out of range.
+        """
+        if self.spawn_index < 0:
+            raise ConfigError(
+                f"Spawn point index must be equal or greater than 0: {self.spawn_index}."
+            )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -70,6 +130,25 @@ class CameraConfig:
     y: float
     z: float
 
+    def __post_init__(self) -> None:
+        """Check the field values.
+
+        Raises:
+            ConfigError: If a value is out of range.
+        """
+        if self.width <= 0:
+            raise ConfigError(
+                f"Image width must be greater than 0 pixels: {self.width} pixels."
+            )
+        if self.height <= 0:
+            raise ConfigError(
+                f"Image height must be greater than 0 pixels: {self.height} pixels."
+            )
+        if self.fov <= MIN_FOV or self.fov >= MAX_FOV:
+            raise ConfigError(
+                f"Image FOV out of range ({MIN_FOV}-{MAX_FOV}) degrees: {self.fov} degrees."
+            )
+
 
 @dataclasses.dataclass(frozen=True)
 class Config:
@@ -89,6 +168,18 @@ class Config:
     vehicle: VehicleConfig
     camera: CameraConfig
 
+    def __post_init__(self) -> None:
+        """Check the field values.
+
+        Raises:
+            ConfigError: If a value is out of range.
+        """
+
+        if self.seed < 0:
+            raise ConfigError(
+                f"Simulation seed must be equal or greater than 0: {self.seed}."
+            )
+
 
 def load_config(path: pathlib.Path) -> Config:
     """Load a capture configuration from a YAML file.
@@ -98,16 +189,32 @@ def load_config(path: pathlib.Path) -> Config:
 
     Returns:
         Capture configuration.
+    Raises:
+        ConfigError: If the file cannot be read or its content is not valid.
     """
 
     reader = YAML(typ="safe")
-    data = reader.load(path)
+    try:
+        data = reader.load(path)
+    except OSError as e:
+        raise ConfigError(
+            f"Configuration file does not exist or it is unreadable: {e}"
+        ) from e
+    except YAMLError as e:
+        raise ConfigError(f"Sintaxis error in {path}: {e}") from e
 
-    server_config = ServerConfig(**data["server"])
-    simulation_config = SimulationConfig(**data["simulation"])
-    vehicle_config = VehicleConfig(**data["vehicle"])
-    camera_config = CameraConfig(**data["camera"])
+    if not isinstance(data, dict):
+        raise ConfigError("Error retrieving a dictionary from configuration file.")
 
-    return Config(
-        data["seed"], server_config, simulation_config, vehicle_config, camera_config
-    )
+    try:
+        data["server"] = ServerConfig(**data["server"])
+        data["simulation"] = SimulationConfig(**data["simulation"])
+        data["vehicle"] = VehicleConfig(**data["vehicle"])
+        data["camera"] = CameraConfig(**data["camera"])
+        return Config(**data)
+    except KeyError as e:
+        raise ConfigError(f"Missing section in {path}: {e}") from e
+    except TypeError as e:
+        raise ConfigError(
+            f"Redundant, not enough or bad written keys in {path}: {e}"
+        ) from e
