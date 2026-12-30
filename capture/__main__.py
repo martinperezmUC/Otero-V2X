@@ -18,24 +18,8 @@ from capture.connection import (
 from capture.sensors import spawn_rgb_camera, wait_for_image
 from capture.vehicle import setup_traffic_manager, spawn_vehicle
 
-SENSOR_TIMEOUT_S = 5.0
-
-TICK_HZ = 20
-NUM_TICKS = 600
-
-VEHICLE_ID = "vehicle.audi.a2"
 VEHICLE_ID_PATTERN = "vehicle.*"
 SENSORS_ID_PATTERN = "sensor.*"
-SPAWN_INDEX = 10
-TM_PORT = 8000
-SEED = 7
-
-RGB_WIDTH = 800
-RGB_HEIGHT = 600
-RGB_FOV = 90
-RGB_X = 1.5
-RGB_Y = 0.0
-RGB_Z = 2.4
 
 DATASET_NAME_FORMAT = "%Y-%m-%d_%H-%M-%S"
 
@@ -67,7 +51,13 @@ def main() -> None:
     if server_version != client_version:
         print("Warning: Client and server versions do not match.")
 
-    original_settings = enable_sync_mode(world, TICK_HZ)
+    spawn_points = carla_map.get_spawn_points()
+    if config.vehicle.spawn_index >= len(spawn_points):
+        sys.exit(
+            f"Error: vehicle.spawn_index must be between 0 and {len(spawn_points) - 1} in {carla_map.name}, got {config.vehicle.spawn_index}"
+        )
+
+    original_settings = enable_sync_mode(world, config.simulation.tick_hz)
 
     tm = None
     vehicle = None
@@ -75,23 +65,32 @@ def main() -> None:
 
     try:
         world.reset_all_traffic_lights()
-        tm = setup_traffic_manager(client, TM_PORT, SEED)
+        tm = setup_traffic_manager(client, config.server.tm_port, config.seed)
 
         # Get Transform spawn point
-        spawn_point = carla_map.get_spawn_points()[SPAWN_INDEX]
+        spawn_point = spawn_points[config.vehicle.spawn_index]
 
         # Get vehicle and set autopilot mode
-        vehicle = spawn_vehicle(world, VEHICLE_ID, spawn_point)
+        vehicle = spawn_vehicle(world, config.vehicle.blueprint, spawn_point)
         if vehicle is None:
-            sys.exit(f"Cannot spawn a vehicle. Point {SPAWN_INDEX} may be occupied.")
+            sys.exit(
+                f"Cannot spawn a vehicle. Point {config.vehicle.spawn_index} may be occupied."
+            )
         vehicle.set_autopilot(True, tm.get_port())
 
         print(f"Vehicle ID: {vehicle.id}\nType_ID: {vehicle.type_id}\n")
 
         # Get a camera attached to the vehicle
-        rgb_trans = carla.Transform(carla.Location(RGB_X, RGB_Y, RGB_Z))
+        rgb_trans = carla.Transform(
+            carla.Location(config.camera.x, config.camera.y, config.camera.z)
+        )
         camera = spawn_rgb_camera(
-            world, vehicle, RGB_WIDTH, RGB_HEIGHT, RGB_FOV, rgb_trans
+            world,
+            vehicle,
+            config.camera.width,
+            config.camera.height,
+            config.camera.fov,
+            rgb_trans,
         )
         rgb_queue = queue.Queue()
         camera.listen(rgb_queue.put)
@@ -101,11 +100,11 @@ def main() -> None:
         rgb_dir = pathlib.Path("outputs") / "datasets" / dataset_name / "rgb"
         rgb_dir.mkdir(parents=True)
 
-        for tick in range(NUM_TICKS):
+        for tick in range(config.simulation.num_ticks):
             frame = world.tick()
-            rgb_image = wait_for_image(rgb_queue, frame, SENSOR_TIMEOUT_S)
+            rgb_image = wait_for_image(rgb_queue, frame, config.server.sensor_timeout_s)
 
-            if tick % TICK_HZ == 0:
+            if tick % config.simulation.tick_hz == 0:
                 veh_transform = vehicle.get_transform()
                 x = veh_transform.location.x
                 y = veh_transform.location.y
