@@ -2,6 +2,7 @@
 
 import dataclasses
 import pathlib
+import re
 
 from ruamel.yaml import YAML, YAMLError
 
@@ -10,10 +11,41 @@ MAX_PORT = 65535
 MIN_TICK_HZ = 10
 MIN_FOV = 0.0
 MAX_FOV = 180.0
+ID_PATTERN = r"[a-z0-9_]+"
 
 
 class ConfigError(Exception):
     """Error in the capture configuration."""
+
+
+def check_id(owner: str, value: str) -> None:
+    """Check that an ID can be used as a folder name.
+
+    Args:
+        owner: What the ID belongs to, such as "sensor-rgb".
+        value: ID to check.
+
+    Raises:
+        ConfigError: If the ID is not a text or has other characters.
+    """
+    if not isinstance(value, str) or re.fullmatch(ID_PATTERN, value) is None:
+        raise ConfigError(
+            f"{owner} id must contain only lowercase letters, digits and _, got {value}"
+        )
+
+
+def check_unique(name: str, values: list) -> None:
+    """Check that a list has no repeated values.
+
+    Args:
+        name: Name of the values, used in the error message.
+        values: Values to check.
+
+    Raises:
+        ConfigError: If a value is repeated.
+    """
+    if len(values) != len(set(values)):
+        raise ConfigError(f"{name} must be unique, got {values}")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -121,6 +153,14 @@ class SensorConfig:
     type: str
     pose: PoseConfig
 
+    def __post_init__(self) -> None:
+        """Check the field values.
+
+        Raises:
+            ConfigError: If the ID is not valid.
+        """
+        check_id(f"sensor-{self.type}", self.id)
+
 
 @dataclasses.dataclass(frozen=True)
 class CameraConfig(SensorConfig):
@@ -142,6 +182,7 @@ class CameraConfig(SensorConfig):
         Raises:
             ConfigError: If a value is out of range.
         """
+        super().__post_init__()
         if self.width <= 0:
             raise ConfigError(
                 f"sensor {self.id}: width must be greater than 0, got {self.width}"
@@ -176,12 +217,16 @@ class EgoConfig:
         """Check the field values.
 
         Raises:
-            ConfigError: If a value is out of range.
+            ConfigError: If a value is out of range or repeated.
         """
+        check_id(f"ego-{self.blueprint}", self.id)
         if self.spawn_index < 0:
             raise ConfigError(
                 f"ego {self.id}: spawn_index must be 0 or greater, got {self.spawn_index}"
             )
+        check_unique(
+            f"ego {self.id}: sensor ids", [sensor.id for sensor in self.sensors]
+        )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -204,10 +249,16 @@ class Config:
         """Check the field values.
 
         Raises:
-            ConfigError: If a value is out of range.
+            ConfigError: If a value is out of range or repeated.
         """
         if self.seed < 0:
             raise ConfigError(f"seed must be 0 or greater, got {self.seed}")
+
+        if not self.egos:
+            raise ConfigError("egos list must have at least one ego")
+
+        check_unique("ego ids", [ego.id for ego in self.egos])
+        check_unique("ego spawn_index values", [ego.spawn_index for ego in self.egos])
 
 
 SENSOR_CLASSES = {"rgb": CameraConfig}
@@ -221,7 +272,14 @@ def parse_sensor(data: dict) -> SensorConfig:
 
     Returns:
         Sensor configuration, of the class that matches its type.
+
+    Raises:
+        ConfigError: If the sensor type is unknown.
     """
+    if data["type"] not in SENSOR_CLASSES:
+        raise ConfigError(
+            f"sensor {data['id']}: type must be one of {', '.join(SENSOR_CLASSES)}, got {data['type']}"
+        )
     pose = PoseConfig(**data["pose"])
     sensor_class = SENSOR_CLASSES[data["type"]]
     sensor_data = {**data, "pose": pose}
@@ -273,6 +331,6 @@ def load_config(path: pathlib.Path) -> Config:
         data["egos"] = [parse_ego(ego) for ego in data["egos"]]
         return Config(**data)
     except KeyError as e:
-        raise ConfigError(f"Missing section in {path}: {e}") from e
+        raise ConfigError(f"Missing section or key in {path}: {e}") from e
     except TypeError as e:
         raise ConfigError(f"Missing, unknown or invalid key in {path}: {e}") from e
