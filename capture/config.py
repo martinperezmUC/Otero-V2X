@@ -87,16 +87,90 @@ class SimulationConfig:
 
 
 @dataclasses.dataclass(frozen=True)
-class VehicleConfig:
+class PoseConfig:
+    """Sensor pose relative to the ego vehicle.
+
+    Attributes:
+        x: Forward offset in meters.
+        y: Offset to the right in meters.
+        z: Upward offset in meters.
+        roll: Rotation around the forward axis in degrees.
+        pitch: Rotation in degrees; positive looks up.
+        yaw: Rotation in degrees; positive turns right.
+    """
+
+    x: float
+    y: float
+    z: float
+    roll: float = 0.0
+    pitch: float = 0.0
+    yaw: float = 0.0
+
+
+@dataclasses.dataclass(frozen=True)
+class SensorConfig:
+    """Parameters common to all sensors.
+
+    Attributes:
+        id: Sensor name, unique within its ego vehicle.
+        type: Sensor type, one of the keys of `SENSOR_CLASSES`.
+        pose: Sensor pose relative to the ego vehicle.
+    """
+
+    id: str
+    type: str
+    pose: PoseConfig
+
+
+@dataclasses.dataclass(frozen=True)
+class CameraConfig(SensorConfig):
+    """Camera parameters.
+
+    Attributes:
+        width: Image width in pixels.
+        height: Image height in pixels.
+        fov: Horizontal field of view in degrees.
+    """
+
+    width: int
+    height: int
+    fov: float
+
+    def __post_init__(self) -> None:
+        """Check the field values.
+
+        Raises:
+            ConfigError: If a value is out of range.
+        """
+        if self.width <= 0:
+            raise ConfigError(
+                f"sensor {self.id}: width must be greater than 0, got {self.width}"
+            )
+        if self.height <= 0:
+            raise ConfigError(
+                f"sensor {self.id}: height must be greater than 0, got {self.height}"
+            )
+        if self.fov <= MIN_FOV or self.fov >= MAX_FOV:
+            raise ConfigError(
+                f"sensor {self.id}: fov must be between {MIN_FOV} and {MAX_FOV} (exclusive), got {self.fov}"
+            )
+
+
+@dataclasses.dataclass(frozen=True)
+class EgoConfig:
     """Ego vehicle parameters.
 
     Attributes:
+        id: Ego vehicle name, unique within the capture.
         blueprint: Blueprint ID of the vehicle.
         spawn_index: Index in the list of spawn points of the map.
+        sensors: Sensors attached to the vehicle.
     """
 
+    id: str
     blueprint: str
     spawn_index: int
+    sensors: list[SensorConfig]
 
     def __post_init__(self) -> None:
         """Check the field values.
@@ -106,45 +180,7 @@ class VehicleConfig:
         """
         if self.spawn_index < 0:
             raise ConfigError(
-                f"vehicle.spawn_index must be 0 or greater, got {self.spawn_index}"
-            )
-
-
-@dataclasses.dataclass(frozen=True)
-class CameraConfig:
-    """RGB camera parameters; the position is relative to the vehicle.
-
-    Attributes:
-        width: Image width in pixels.
-        height: Image height in pixels.
-        fov: Horizontal field of view in degrees.
-        x: Forward offset in meters.
-        y: Offset to the right in meters.
-        z: Upward offset in meters.
-    """
-
-    width: int
-    height: int
-    fov: float
-    x: float
-    y: float
-    z: float
-
-    def __post_init__(self) -> None:
-        """Check the field values.
-
-        Raises:
-            ConfigError: If a value is out of range.
-        """
-        if self.width <= 0:
-            raise ConfigError(f"camera.width must be greater than 0, got {self.width}")
-        if self.height <= 0:
-            raise ConfigError(
-                f"camera.height must be greater than 0, got {self.height}"
-            )
-        if self.fov <= MIN_FOV or self.fov >= MAX_FOV:
-            raise ConfigError(
-                f"camera.fov must be between {MIN_FOV} and {MAX_FOV} (exclusive), got {self.fov}"
+                f"ego {self.id}: spawn_index must be 0 or greater, got {self.spawn_index}"
             )
 
 
@@ -156,15 +192,13 @@ class Config:
         seed: Seed for reproducibility.
         server: Connection parameters.
         simulation: Time step and duration.
-        vehicle: Ego vehicle parameters.
-        camera: RGB camera parameters.
+        egos: Ego vehicles and their sensors.
     """
 
     seed: int
     server: ServerConfig
     simulation: SimulationConfig
-    vehicle: VehicleConfig
-    camera: CameraConfig
+    egos: list[EgoConfig]
 
     def __post_init__(self) -> None:
         """Check the field values.
@@ -174,6 +208,40 @@ class Config:
         """
         if self.seed < 0:
             raise ConfigError(f"seed must be 0 or greater, got {self.seed}")
+
+
+SENSOR_CLASSES = {"rgb": CameraConfig}
+
+
+def parse_sensor(data: dict) -> SensorConfig:
+    """Build the configuration of a sensor according to its type.
+
+    Args:
+        data: Sensor keys read from the YAML file; not modified.
+
+    Returns:
+        Sensor configuration, of the class that matches its type.
+    """
+    pose = PoseConfig(**data["pose"])
+    sensor_class = SENSOR_CLASSES[data["type"]]
+    sensor_data = {**data, "pose": pose}
+
+    return sensor_class(**sensor_data)
+
+
+def parse_ego(data: dict) -> EgoConfig:
+    """Build the configuration of an ego vehicle and its sensors.
+
+    Args:
+        data: Ego vehicle keys read from the YAML file; not modified.
+
+    Returns:
+        Ego vehicle configuration.
+    """
+    sensor_list = [parse_sensor(sensor) for sensor in data["sensors"]]
+    ego_data = {**data, "sensors": sensor_list}
+
+    return EgoConfig(**ego_data)
 
 
 def load_config(path: pathlib.Path) -> Config:
@@ -202,8 +270,7 @@ def load_config(path: pathlib.Path) -> Config:
     try:
         data["server"] = ServerConfig(**data["server"])
         data["simulation"] = SimulationConfig(**data["simulation"])
-        data["vehicle"] = VehicleConfig(**data["vehicle"])
-        data["camera"] = CameraConfig(**data["camera"])
+        data["egos"] = [parse_ego(ego) for ego in data["egos"]]
         return Config(**data)
     except KeyError as e:
         raise ConfigError(f"Missing section in {path}: {e}") from e

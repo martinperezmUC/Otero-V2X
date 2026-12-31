@@ -34,6 +34,9 @@ def main() -> None:
     except ConfigError as e:
         sys.exit(f"Error: {e}")
 
+    ego = config.egos[0]
+    camera_config = ego.sensors[0]
+
     client = connect(config.server.host, config.server.port, config.server.timeout_s)
     try:
         world = client.get_world()
@@ -53,9 +56,9 @@ def main() -> None:
         print("Warning: Client and server versions do not match.")
 
     spawn_points = carla_map.get_spawn_points()
-    if config.vehicle.spawn_index >= len(spawn_points):
+    if ego.spawn_index >= len(spawn_points):
         sys.exit(
-            f"Error: vehicle.spawn_index must be between 0 and {len(spawn_points) - 1} in {carla_map.name}, got {config.vehicle.spawn_index}"
+            f"Error: ego {ego.id}: spawn_index must be between 0 and {len(spawn_points) - 1} in {carla_map.name}, got {ego.spawn_index}"
         )
 
     original_settings = enable_sync_mode(world, config.simulation.tick_hz)
@@ -69,13 +72,13 @@ def main() -> None:
         tm = setup_traffic_manager(client, config.server.tm_port, config.seed)
 
         # Get Transform spawn point
-        spawn_point = spawn_points[config.vehicle.spawn_index]
+        spawn_point = spawn_points[ego.spawn_index]
 
         # Get vehicle and set autopilot mode
-        vehicle = spawn_vehicle(world, config.vehicle.blueprint, spawn_point)
+        vehicle = spawn_vehicle(world, ego.blueprint, spawn_point)
         if vehicle is None:
             sys.exit(
-                f"Cannot spawn a vehicle. Point {config.vehicle.spawn_index} may be occupied."
+                f"Cannot spawn a vehicle. Point {ego.spawn_index} may be occupied."
             )
         vehicle.set_autopilot(True, tm.get_port())
 
@@ -83,14 +86,21 @@ def main() -> None:
 
         # Get a camera attached to the vehicle
         rgb_trans = carla.Transform(
-            carla.Location(config.camera.x, config.camera.y, config.camera.z)
+            carla.Location(
+                camera_config.pose.x, camera_config.pose.y, camera_config.pose.z
+            ),
+            carla.Rotation(
+                roll=camera_config.pose.roll,
+                pitch=camera_config.pose.pitch,
+                yaw=camera_config.pose.yaw,
+            ),
         )
         camera = spawn_rgb_camera(
             world,
             vehicle,
-            config.camera.width,
-            config.camera.height,
-            config.camera.fov,
+            camera_config.width,
+            camera_config.height,
+            camera_config.fov,
             rgb_trans,
         )
         rgb_queue = queue.Queue()

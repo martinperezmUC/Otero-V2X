@@ -11,15 +11,14 @@ simulation:
   tick_hz: 20
   num_ticks: 600
 
-vehicle:
-  blueprint: vehicle.audi.a2
-  spawn_index: 10
-
-camera:
-  width: 800
-  height: 600
-  fov: 90
-  x: 1.5
-  y: 0.0
-  z: 2.4
-  
+egos:
+  - id: ego_0
+    blueprint: vehicle.audi.a2
+    spawn_index: 10
+    sensors:
+      - id: rgb_front
+        type: rgb
+        pose: {x: 1.5, y: 0.0, z: 2.4}
+        width: 800
+        height: 600
+        fov: 90
