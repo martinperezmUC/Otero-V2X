@@ -4,6 +4,8 @@ import queue
 
 import carla
 
+from capture.config import PoseConfig
+
 CAMERA_BP = "sensor.camera.rgb"
 
 
@@ -59,3 +61,18 @@ def wait_for_image(image_queue: queue.Queue, frame: int, timeout: float) -> carl
         image = image_queue.get(timeout=timeout)
 
     return image
+
+
+def to_transform(pose: PoseConfig) -> carla.Transform:
+    """Convert a configured pose to a CARLA transform.
+
+    Args:
+        pose: Sensor pose relative to the ego vehicle.
+
+    Returns:
+        Equivalent CARLA transform.
+    """
+    location = carla.Location(pose.x, pose.y, pose.z)
+    rotation = carla.Rotation(roll=pose.roll, pitch=pose.pitch, yaw=pose.yaw)
+
+    return carla.Transform(location, rotation)
