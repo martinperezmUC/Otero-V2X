@@ -261,7 +261,7 @@ class Config:
         check_unique("ego spawn_index values", [ego.spawn_index for ego in self.egos])
 
 
-SENSOR_CLASSES = {"rgb": CameraConfig}
+SENSOR_CLASSES = {"rgb": CameraConfig, "depth": CameraConfig, "semantic": CameraConfig}
 
 
 def parse_sensor(data: dict) -> SensorConfig:

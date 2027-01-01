@@ -4,41 +4,50 @@ import queue
 
 import carla
 
-from capture.config import PoseConfig
+from capture.config import CameraConfig, PoseConfig, SensorConfig
 
-CAMERA_BP = "sensor.camera.rgb"
+SENSOR_BLUEPRINTS = {
+    "rgb": "sensor.camera.rgb",
+    "depth": "sensor.camera.depth",
+    "semantic": "sensor.camera.semantic_segmentation",
+}
 
 
-def spawn_rgb_camera(
-    world: carla.World,
-    vehicle: carla.Vehicle,
-    width: int,
-    height: int,
-    fov: float,
-    transform: carla.Transform,
+def spawn_sensor(
+    world: carla.World, vehicle: carla.Vehicle, config: SensorConfig
 ) -> carla.Sensor:
-    """Spawn an RGB camera attached to a vehicle.
+    """Spawn a sensor attached to a vehicle.
 
     Args:
         world: CARLA world representation.
-        vehicle: Vehicle the camera is attached to.
-        width: Image width in pixels.
-        height: Image height in pixels.
-        fov: Horizontal field of view in degrees.
-        transform: Camera pose relative to the vehicle.
+        vehicle: Vehicle the sensor is attached to.
+        config: Sensor parameters.
 
     Returns:
-        Newly spawned camera.
+        Newly spawned sensor.
     """
+    sensor_bp = world.get_blueprint_library().find(SENSOR_BLUEPRINTS[config.type])
 
-    camera_bp = world.get_blueprint_library().find(CAMERA_BP)
-    camera_bp.set_attribute("image_size_x", str(width))
-    camera_bp.set_attribute("image_size_y", str(height))
-    camera_bp.set_attribute("fov", str(fov))
+    if isinstance(config, CameraConfig):
+        set_camera_attributes(sensor_bp, config)
 
-    camera = world.spawn_actor(camera_bp, transform, attach_to=vehicle)
+    sensor_transform = to_transform(config.pose)
+    sensor = world.spawn_actor(sensor_bp, sensor_transform, attach_to=vehicle)
+    return sensor
 
-    return camera
+
+def set_camera_attributes(
+    blueprint: carla.ActorBlueprint, config: CameraConfig
+) -> None:
+    """Set the image size and field of view of a camera blueprint.
+
+    Args:
+        blueprint: Camera blueprint to modify.
+        config: Camera parameters.
+    """
+    blueprint.set_attribute("image_size_x", str(config.width))
+    blueprint.set_attribute("image_size_y", str(config.height))
+    blueprint.set_attribute("fov", str(config.fov))
 
 
 def wait_for_image(image_queue: queue.Queue, frame: int, timeout: float) -> carla.Image:

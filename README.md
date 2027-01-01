@@ -24,10 +24,9 @@ To change the capture, copy `configs/default.yaml`, edit the copy and pass its p
 Each run creates a new folder:
 ```
 outputs/datasets/<date-time>/
-├── config.yaml   # copy of the configuration used
-└── rgb/          # one PNG per tick
+├── config.yaml     # copy of the configuration used
+└── <ego>/<sensor>/ # one PNG per tick.
 ```
 
 ## License
 - MIT, see LICENSE.
-

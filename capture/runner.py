@@ -15,14 +15,13 @@ from capture.connection import (
     get_actor_ids,
     restore_settings,
 )
-from capture.sensors import spawn_rgb_camera, to_transform, wait_for_image
+from capture.sensors import spawn_sensor, wait_for_image
 from capture.vehicle import setup_traffic_manager, spawn_vehicle
 
 VEHICLE_ID_PATTERN = "vehicle.*"
 SENSORS_ID_PATTERN = "sensor.*"
 
 DATASET_NAME_FORMAT = "%Y-%m-%d_%H-%M-%S"
-RGB_DIR_NAME = "rgb"
 
 
 def run_capture(config: Config, config_path: pathlib.Path) -> None:
@@ -33,7 +32,6 @@ def run_capture(config: Config, config_path: pathlib.Path) -> None:
         config_path: Path of the configuration file, copied to the dataset.
     """
     ego = config.egos[0]
-    camera_config = ego.sensors[0]
 
     client, world, carla_map = open_world(config.server)
 
@@ -44,7 +42,8 @@ def run_capture(config: Config, config_path: pathlib.Path) -> None:
 
     tm = None
     vehicle = None
-    camera = None
+    sensors = []
+    image_queues = {}
 
     try:
         world.reset_all_traffic_lights()
@@ -63,32 +62,28 @@ def run_capture(config: Config, config_path: pathlib.Path) -> None:
 
         print(f"Vehicle ID: {vehicle.id}\nType_ID: {vehicle.type_id}\n")
 
-        # Create an RGB Camera
-        camera_transform = to_transform(camera_config.pose)
-        camera = spawn_rgb_camera(
-            world,
-            vehicle,
-            camera_config.width,
-            camera_config.height,
-            camera_config.fov,
-            camera_transform,
-        )
-        image_queue = queue.Queue()
-        camera.listen(image_queue.put)
+        # Create sensors
+        for sensor_config in ego.sensors:
+            sensor = spawn_sensor(world, vehicle, sensor_config)
+            sensors.append(sensor)
 
-        dataset_dir = create_dataset_dir(config_path)
-        capture_ticks(world, vehicle, image_queue, dataset_dir, config)
+            image_queue = queue.Queue()
+            image_queues[sensor_config.id] = image_queue
+            sensor.listen(image_queue.put)
+
+        dataset_dir = create_dataset_dir(config_path, ego)
+        capture_ticks(world, vehicle, image_queues, dataset_dir / ego.id, config)
 
         print("Simulation finished.")
 
     except KeyboardInterrupt:
         print("Simulation interrupted by the user.")
     except queue.Empty:
-        sys.exit("Timeout reached while expecting new RGB frames.")
+        sys.exit("Timeout reached while expecting a sensor image.")
     finally:
-        if camera is not None:
-            camera.stop()
-            camera.destroy()
+        for sensor in sensors:
+            sensor.stop()
+            sensor.destroy()
         if vehicle is not None:
             vehicle.destroy()
         if tm is not None:
@@ -147,19 +142,21 @@ def check_spawn_index(
         )
 
 
-def create_dataset_dir(config_path: pathlib.Path) -> pathlib.Path:
+def create_dataset_dir(config_path: pathlib.Path, ego: EgoConfig) -> pathlib.Path:
     """Create the folders of a new dataset and copy the configuration file.
 
     Args:
         config_path: Path of the configuration file used.
+        ego: Ego vehicle parameters; each of its sensors gets a folder.
 
     Returns:
         Path of the dataset folder.
     """
     dataset_name = datetime.datetime.now().strftime(DATASET_NAME_FORMAT)
     dataset_dir = pathlib.Path("outputs") / "datasets" / dataset_name
-    rgb_dir = dataset_dir / RGB_DIR_NAME
-    rgb_dir.mkdir(parents=True)
+    for sensor in ego.sensors:
+        sensor_dir = dataset_dir / ego.id / sensor.id
+        sensor_dir.mkdir(parents=True)
     shutil.copy(config_path, dataset_dir / "config.yaml")
 
     return dataset_dir
@@ -168,17 +165,17 @@ def create_dataset_dir(config_path: pathlib.Path) -> pathlib.Path:
 def capture_ticks(
     world: carla.World,
     vehicle: carla.Vehicle,
-    image_queue: queue.Queue,
-    dataset_dir: pathlib.Path,
+    image_queues: dict[str, queue.Queue],
+    ego_dir: pathlib.Path,
     config: Config,
 ) -> None:
-    """Advance the simulation and save the image of each tick.
+    """Advance the simulation and save the images of each tick.
 
     Args:
         world: CARLA world in synchronous mode.
         vehicle: Ego vehicle, used to show the progress.
-        image_queue: Queue filled by the camera callback.
-        dataset_dir: Path of the dataset folder.
+        image_queues: Queue of each sensor, by sensor ID.
+        ego_dir: Dataset folder of the ego vehicle.
         config: Capture configuration.
 
     Raises:
@@ -186,19 +183,18 @@ def capture_ticks(
     """
     for tick in range(config.simulation.num_ticks):
         frame = world.tick()
-        rgb_image = wait_for_image(image_queue, frame, config.server.sensor_timeout_s)
+        for sensor_id, image_queue in image_queues.items():
+            image = wait_for_image(image_queue, frame, config.server.sensor_timeout_s)
+
+            # Save image to disk
+            image_name = f"{tick:08d}.png"
+            image.save_to_disk(str(ego_dir / sensor_id / image_name))
 
         if tick % config.simulation.tick_hz == 0:
             veh_transform = vehicle.get_transform()
             x = veh_transform.location.x
             y = veh_transform.location.y
-            print(
-                f"Progress --> Tick: {tick} - Frame: {frame} / X: {x} / Y: {y} / Image frame: {rgb_image.frame}"
-            )
-
-        # Save image to disk
-        image_name = f"{tick:08d}.png"
-        rgb_image.save_to_disk(str(dataset_dir / RGB_DIR_NAME / image_name))
+            print(f"Progress --> Tick: {tick} - Frame: {frame} / X: {x} / Y: {y}")
 
 
 def print_active_actors(world: carla.World) -> None:

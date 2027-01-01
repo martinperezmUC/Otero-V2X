@@ -1,0 +1,42 @@
+seed: 7
+
+server:
+  host: 127.0.0.1
+  port: 2000
+  tm_port: 8000
+  timeout_s: 10.0
+  sensor_timeout_s: 5.0
+
+simulation:
+  tick_hz: 20
+  num_ticks: 20
+
+egos:
+  - id: ego_0
+    blueprint: vehicle.audi.a2
+    spawn_index: 10
+    sensors:
+    - id: rgb_front
+      type: rgb
+      pose: &front {x: 1.5, y: 0.0, z: 2.4}
+      width: 800
+      height: 600
+      fov: 90
+    - id: depth_front
+      type: depth
+      pose: *front
+      width: 800
+      height: 600
+      fov: 90
+    - id: semantic_front
+      type: semantic
+      pose: *front
+      width: 800
+      height: 600
+      fov: 90
+    - id: rgb_right
+      type: rgb
+      pose: {x: 0.0, y: 0.5, z: 2.4, pitch: -15.0, yaw: 90.0}
+      width: 640
+      height: 480
+      fov: 100
