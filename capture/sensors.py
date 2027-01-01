@@ -5,6 +5,7 @@ import queue
 import carla
 
 from capture.config import CameraConfig, PoseConfig, SensorConfig
+from capture.vehicle import Ego
 
 SENSOR_BLUEPRINTS = {
     "rgb": "sensor.camera.rgb",
@@ -34,6 +35,25 @@ def spawn_sensor(
     sensor_transform = to_transform(config.pose)
     sensor = world.spawn_actor(sensor_bp, sensor_transform, attach_to=vehicle)
     return sensor
+
+
+def spawn_sensors(world: carla.World, ego: Ego) -> None:
+    """Spawn the sensors of an ego vehicle and start receiving their data.
+
+    Each sensor is added to the ego as soon as it exists, so that it can be
+    destroyed if a later one fails.
+
+    Args:
+        world: CARLA world representation.
+        ego: Ego vehicle; its sensors and queues are filled in.
+    """
+    for sensor_config in ego.config.sensors:
+        sensor = spawn_sensor(world, ego.vehicle, sensor_config)
+        ego.sensors.append(sensor)
+
+        image_queue = queue.Queue()
+        ego.queues[sensor_config.id] = image_queue
+        sensor.listen(image_queue.put)
 
 
 def set_camera_attributes(

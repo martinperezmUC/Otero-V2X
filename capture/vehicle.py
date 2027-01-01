@@ -1,9 +1,39 @@
 """Vehicle related functions."""
 
+import dataclasses
+import queue
+
 import carla
+
+from capture.config import EgoConfig
 
 ROLE_NAME_ATTR_KEY = "role_name"
 ROLE_NAME_ATTR_VAL = "hero"
+
+
+@dataclasses.dataclass
+class Ego:
+    """Ego vehicle in the simulation, with its sensors.
+
+    Attributes:
+        config: Ego vehicle parameters.
+        vehicle: Vehicle in the CARLA server.
+        sensors: Sensors attached to the vehicle.
+        queues: Queue that receives the data of each sensor, by sensor ID.
+    """
+
+    config: EgoConfig
+    vehicle: carla.Vehicle
+    sensors: list[carla.Sensor] = dataclasses.field(default_factory=list)
+    queues: dict[str, queue.Queue] = dataclasses.field(default_factory=dict)
+
+    def destroy(self) -> None:
+        """Destroy the sensors and the vehicle in the CARLA server."""
+        for sensor in self.sensors:
+            sensor.stop()
+            sensor.destroy()
+
+        self.vehicle.destroy()
 
 
 def setup_traffic_manager(

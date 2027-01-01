@@ -15,8 +15,8 @@ from capture.connection import (
     get_actor_ids,
     restore_settings,
 )
-from capture.sensors import spawn_sensor, wait_for_image
-from capture.vehicle import setup_traffic_manager, spawn_vehicle
+from capture.sensors import spawn_sensors, wait_for_image
+from capture.vehicle import Ego, setup_traffic_manager, spawn_vehicle
 
 VEHICLE_ID_PATTERN = "vehicle.*"
 SENSORS_ID_PATTERN = "sensor.*"
@@ -31,48 +31,46 @@ def run_capture(config: Config, config_path: pathlib.Path) -> None:
         config: Capture configuration.
         config_path: Path of the configuration file, copied to the dataset.
     """
-    ego = config.egos[0]
 
     client, world, carla_map = open_world(config.server)
 
     spawn_points = carla_map.get_spawn_points()
-    check_spawn_index(ego, spawn_points, carla_map.name)
+
+    for ego_config in config.egos:
+        check_spawn_index(ego_config, spawn_points, carla_map.name)
 
     original_settings = enable_sync_mode(world, config.simulation.tick_hz)
 
     tm = None
-    vehicle = None
-    sensors = []
-    image_queues = {}
+    egos = []
 
     try:
-        world.reset_all_traffic_lights()
         tm = setup_traffic_manager(client, config.server.tm_port, config.seed)
+        world.reset_all_traffic_lights()
 
-        # Get Transform spawn point
-        spawn_point = spawn_points[ego.spawn_index]
+        for ego_config in config.egos:
+            # Get Transform spawn point
+            spawn_point = spawn_points[ego_config.spawn_index]
 
-        # Get vehicle and set autopilot mode
-        vehicle = spawn_vehicle(world, ego.blueprint, spawn_point)
-        if vehicle is None:
-            sys.exit(
-                f"Cannot spawn a vehicle. Point {ego.spawn_index} may be occupied."
-            )
-        vehicle.set_autopilot(True, tm.get_port())
+            # Get vehicle
+            vehicle = spawn_vehicle(world, ego_config.blueprint, spawn_point)
+            if vehicle is None:
+                sys.exit(
+                    f"Cannot spawn ego {ego_config.id}. Point {ego_config.spawn_index} may be occupied."
+                )
 
-        print(f"Vehicle ID: {vehicle.id}\nType_ID: {vehicle.type_id}\n")
+            # Build ego entity
+            ego = Ego(ego_config, vehicle)
+            egos.append(ego)
 
-        # Create sensors
-        for sensor_config in ego.sensors:
-            sensor = spawn_sensor(world, vehicle, sensor_config)
-            sensors.append(sensor)
+            vehicle.set_autopilot(True, tm.get_port())
 
-            image_queue = queue.Queue()
-            image_queues[sensor_config.id] = image_queue
-            sensor.listen(image_queue.put)
+            spawn_sensors(world, ego)
 
-        dataset_dir = create_dataset_dir(config_path, ego)
-        capture_ticks(world, vehicle, image_queues, dataset_dir / ego.id, config)
+            print(f"Vehicle ID: {vehicle.id}\nType_ID: {vehicle.type_id}\n")
+
+        dataset_dir = create_dataset_dir(config_path, config.egos)
+        capture_ticks(world, egos, dataset_dir, config)
 
         print("Simulation finished.")
 
@@ -81,11 +79,8 @@ def run_capture(config: Config, config_path: pathlib.Path) -> None:
     except queue.Empty:
         sys.exit("Timeout reached while expecting a sensor image.")
     finally:
-        for sensor in sensors:
-            sensor.stop()
-            sensor.destroy()
-        if vehicle is not None:
-            vehicle.destroy()
+        for ego in egos:
+            ego.destroy()
         if tm is not None:
             tm.set_synchronous_mode(False)
         restore_settings(world, original_settings)
@@ -142,21 +137,24 @@ def check_spawn_index(
         )
 
 
-def create_dataset_dir(config_path: pathlib.Path, ego: EgoConfig) -> pathlib.Path:
+def create_dataset_dir(
+    config_path: pathlib.Path, egos_config: list[EgoConfig]
+) -> pathlib.Path:
     """Create the folders of a new dataset and copy the configuration file.
 
     Args:
         config_path: Path of the configuration file used.
-        ego: Ego vehicle parameters; each of its sensors gets a folder.
+        egos_config: Ego vehicles parameters; each of their sensors gets a folder.
 
     Returns:
         Path of the dataset folder.
     """
     dataset_name = datetime.datetime.now().strftime(DATASET_NAME_FORMAT)
     dataset_dir = pathlib.Path("outputs") / "datasets" / dataset_name
-    for sensor in ego.sensors:
-        sensor_dir = dataset_dir / ego.id / sensor.id
-        sensor_dir.mkdir(parents=True)
+    for ego_config in egos_config:
+        for sensor_config in ego_config.sensors:
+            sensor_dir = dataset_dir / ego_config.id / sensor_config.id
+            sensor_dir.mkdir(parents=True)
     shutil.copy(config_path, dataset_dir / "config.yaml")
 
     return dataset_dir
@@ -164,18 +162,16 @@ def create_dataset_dir(config_path: pathlib.Path, ego: EgoConfig) -> pathlib.Pat
 
 def capture_ticks(
     world: carla.World,
-    vehicle: carla.Vehicle,
-    image_queues: dict[str, queue.Queue],
-    ego_dir: pathlib.Path,
+    egos: list[Ego],
+    dataset_dir: pathlib.Path,
     config: Config,
 ) -> None:
     """Advance the simulation and save the images of each tick.
 
     Args:
         world: CARLA world in synchronous mode.
-        vehicle: Ego vehicle, used to show the progress.
-        image_queues: Queue of each sensor, by sensor ID.
-        ego_dir: Dataset folder of the ego vehicle.
+        egos: Ego vehicles to capture.
+        dataset_dir: Path of the dataset folder.
         config: Capture configuration.
 
     Raises:
@@ -183,18 +179,58 @@ def capture_ticks(
     """
     for tick in range(config.simulation.num_ticks):
         frame = world.tick()
-        for sensor_id, image_queue in image_queues.items():
-            image = wait_for_image(image_queue, frame, config.server.sensor_timeout_s)
-
-            # Save image to disk
-            image_name = f"{tick:08d}.png"
-            image.save_to_disk(str(ego_dir / sensor_id / image_name))
+        for ego in egos:
+            save_images(
+                ego,
+                dataset_dir / ego.config.id,
+                tick,
+                frame,
+                config.server.sensor_timeout_s,
+            )
 
         if tick % config.simulation.tick_hz == 0:
-            veh_transform = vehicle.get_transform()
-            x = veh_transform.location.x
-            y = veh_transform.location.y
-            print(f"Progress --> Tick: {tick} - Frame: {frame} / X: {x} / Y: {y}")
+            print_progress(egos, tick, frame)
+
+
+def save_images(
+    ego: Ego, ego_dir: pathlib.Path, tick: int, frame: int, timeout: float
+) -> None:
+    """Wait for the images of an ego vehicle in a tick and save them.
+
+    Args:
+        ego: Ego vehicle whose sensors are read.
+        ego_dir: Dataset folder of the ego vehicle.
+        tick: Tick number, used as the file name.
+        frame: Simulation frame the images must belong to.
+        timeout: Seconds to wait for each image.
+
+    Raises:
+        queue.Empty: If an image does not arrive before the timeout.
+    """
+    for sensor_id, image_queue in ego.queues.items():
+        image = wait_for_image(image_queue, frame, timeout)
+
+        # Save image to disk
+        image_name = f"{tick:08d}.png"
+        image.save_to_disk(str(ego_dir / sensor_id / image_name))
+
+
+def print_progress(egos: list[Ego], tick: int, frame: int) -> None:
+    """Show the current tick and the position of each ego vehicle.
+
+    Args:
+        egos: Ego vehicles to show.
+        tick: Current tick number.
+        frame: Current simulation frame.
+    """
+    print(f"Progress --> Tick: {tick} - Frame: {frame}")
+    for ego in egos:
+        veh_transform = ego.vehicle.get_transform()
+        x = veh_transform.location.x
+        y = veh_transform.location.y
+        print(
+            f"Ego {ego.config.id}: vehicle ID{ego.vehicle.id}, {ego.vehicle.type_id} - X: {x} / Y: {y}"
+        )
 
 
 def print_active_actors(world: carla.World) -> None:
