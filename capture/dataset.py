@@ -1,11 +1,12 @@
 """Dataset files: folders, metadata and sensor data."""
 
 import datetime
+import json
 import pathlib
 import shutil
 
-from capture.config import EgoConfig
-from capture.sensors import wait_for_image
+from capture.config import CameraConfig, EgoConfig, SensorConfig
+from capture.sensors import to_transform, wait_for_image
 from capture.vehicle import Ego
 
 DATASET_NAME_FORMAT = "%Y-%m-%d_%H-%M-%S"
@@ -55,3 +56,49 @@ def save_images(
         # Save image to disk
         image_name = f"{tick:08d}.png"
         image.save_to_disk(str(ego_dir / sensor_id / image_name))
+
+
+def describe_sensor(config: SensorConfig) -> dict:
+    """Describe where a sensor is mounted and, for cameras, how it projects.
+
+    Args:
+        config: Sensor parameters.
+
+    Returns:
+        4x4 matrix that converts points from sensor to ego axes and, only for
+        cameras, the intrinsic parameters.
+    """
+    description = {}
+    description["sensor_to_ego_matrix"] = to_transform(config.pose).get_matrix()
+    if isinstance(config, CameraConfig):
+        description["intrinsics"] = config.intrinsics()
+
+    return description
+
+
+def write_metadata(
+    dataset_dir: pathlib.Path,
+    egos_config: list[EgoConfig],
+    map_name: str,
+    carla_version: str,
+) -> None:
+    """Write the metadata file of a dataset.
+
+    Args:
+        dataset_dir: Path of the dataset folder.
+        egos_config: Ego vehicles parameters, with their sensors.
+        map_name: Name of the map.
+        carla_version: Version of the CARLA server.
+    """
+    egos = {}
+    for ego_config in egos_config:
+        sensors = {}
+        for sensor_config in ego_config.sensors:
+            sensors[sensor_config.id] = describe_sensor(sensor_config)
+        egos[ego_config.id] = sensors
+
+    metadata = {"map": map_name, "carla_version": carla_version, "egos": egos}
+
+    text = json.dumps(metadata, indent=2)
+    metadata_path = dataset_dir / "metadata.json"
+    metadata_path.write_text(text + "\n")

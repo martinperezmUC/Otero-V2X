@@ -25,8 +25,14 @@ Each run creates a new folder:
 ```
 outputs/datasets/<date-time>/
 ├── config.yaml     # copy of the configuration used
-└── <ego>/<sensor>/ # one PNG per tick.
+├── metadata.json   # map, CARLA version and sensor calibration
+└── <ego>/<sensor>/ # one PNG per tick
 ```
+For each sensor, `metadata.json` contains:
+- `sensor_to_ego_matrix`: 4x4 matrix that converts points from sensor to ego axes.
+- `intrinsics` (cameras only): focal length and image center, in pixels.
+
+Axes follow CARLA: x forward, y right, z up, in meters. OpenCV uses different camera axes (x right, y down, z forward), so convert the points before projecting them.
 
 ## License
 - MIT, see LICENSE.

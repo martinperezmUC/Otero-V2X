@@ -13,7 +13,7 @@ from capture.connection import (
     get_actor_ids,
     restore_settings,
 )
-from capture.dataset import create_dataset_dir, save_images
+from capture.dataset import create_dataset_dir, save_images, write_metadata
 from capture.sensors import spawn_sensors, wait_for_image
 from capture.vehicle import Ego, setup_traffic_manager, spawn_vehicle
 
@@ -68,6 +68,9 @@ def run_capture(config: Config, config_path: pathlib.Path) -> None:
 
         warm_up(world, egos, config)
         dataset_dir = create_dataset_dir(config_path, config.egos)
+        write_metadata(
+            dataset_dir, config.egos, carla_map.name, client.get_server_version()
+        )
         capture_ticks(world, egos, dataset_dir, config)
 
         print("Simulation finished.")

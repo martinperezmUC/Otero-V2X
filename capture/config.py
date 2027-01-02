@@ -1,6 +1,7 @@
 """Capture configuration: structure and loading."""
 
 import dataclasses
+import math
 import pathlib
 import re
 
@@ -201,6 +202,23 @@ class CameraConfig(SensorConfig):
             raise ConfigError(
                 f"sensor {self.id}: fov must be between {MIN_FOV} and {MAX_FOV} (exclusive), got {self.fov}"
             )
+
+    def intrinsics(self) -> dict[str, float]:
+        """Get the intrinsic parameters of an ideal camera without distortion.
+
+        They relate a point seen by the camera, in meters, to its pixel.
+
+        Returns:
+            Focal lengths and image center, in pixels.
+        """
+        focal_length = self.width / (2 * math.tan(math.radians(self.fov) / 2))
+        intrinsics = {
+            "focal_length_x_px": focal_length,
+            "focal_length_y_px": focal_length,
+            "image_center_x_px": self.width / 2,
+            "image_center_y_px": self.height / 2,
+        }
+        return intrinsics
 
 
 @dataclasses.dataclass(frozen=True)
