@@ -69,6 +69,7 @@ def run_capture(config: Config, config_path: pathlib.Path) -> None:
 
             print(f"Vehicle ID: {vehicle.id}\nType_ID: {vehicle.type_id}\n")
 
+        warm_up(world, egos, config)
         dataset_dir = create_dataset_dir(config_path, config.egos)
         capture_ticks(world, egos, dataset_dir, config)
 
@@ -160,6 +161,28 @@ def create_dataset_dir(
     return dataset_dir
 
 
+def warm_up(world: carla.World, egos: list[Ego], config: Config) -> None:
+    """Advance the simulation without saving anything.
+
+    Lets the vehicles land and settle after spawning. The images of each tick
+    are taken out of the queues and discarded.
+
+    Args:
+        world: CARLA world in synchronous mode.
+        egos: Ego vehicles; the queues of their sensors are emptied.
+        config: Capture configuration.
+
+    Raises:
+        queue.Empty: If an image does not arrive before the timeout.
+    """
+    for _ in range(config.simulation.warmup_ticks):
+        frame = world.tick()
+        for ego in egos:
+            for image_queue in ego.queues.values():
+                wait_for_image(image_queue, frame, config.server.sensor_timeout_s)
+    print(f"Warm-up finished after {config.simulation.warmup_ticks} ticks")
+
+
 def capture_ticks(
     world: carla.World,
     egos: list[Ego],
@@ -229,7 +252,7 @@ def print_progress(egos: list[Ego], tick: int, frame: int) -> None:
         x = veh_transform.location.x
         y = veh_transform.location.y
         print(
-            f"Ego {ego.config.id}: vehicle ID{ego.vehicle.id}, {ego.vehicle.type_id} - X: {x} / Y: {y}"
+            f"Ego {ego.config.id}: vehicle ID {ego.vehicle.id}, {ego.vehicle.type_id} - X: {x} / Y: {y}"
         )
 
 

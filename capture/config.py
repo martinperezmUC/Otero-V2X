@@ -96,10 +96,12 @@ class SimulationConfig:
 
     Attributes:
         tick_hz: Simulation steps per simulated second.
+        warmup_ticks: Number of steps simulated before the capture; not saved.
         num_ticks: Number of steps to capture.
     """
 
     tick_hz: int
+    warmup_ticks: int
     num_ticks: int
 
     def __post_init__(self) -> None:
@@ -111,6 +113,10 @@ class SimulationConfig:
         if self.tick_hz < MIN_TICK_HZ:
             raise ConfigError(
                 f"simulation.tick_hz must be at least {MIN_TICK_HZ}, got {self.tick_hz}"
+            )
+        if self.warmup_ticks < 0:
+            raise ConfigError(
+                f"simulation.warmup_ticks must be 0 or greater, got {self.warmup_ticks}"
             )
         if self.num_ticks <= 0:
             raise ConfigError(

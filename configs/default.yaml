@@ -9,6 +9,7 @@ server:
 
 simulation:
   tick_hz: 20
+  warmup_ticks: 20
   num_ticks: 600
 
 egos:
